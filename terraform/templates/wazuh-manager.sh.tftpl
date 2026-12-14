@@ -7,7 +7,7 @@ snap list amazon-ssm-agent >/dev/null 2>&1 || snap install amazon-ssm-agent --cl
 
 while fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; do sleep 5; done
 
-curl -sSfO https://packages.wazuh.com/${wazuh_minor}/wazuh-install.sh
+until curl -sSfO https://packages.wazuh.com/${wazuh_minor}/wazuh-install.sh; do sleep 10; done
 
 bash wazuh-install.sh -a
 
@@ -55,3 +55,5 @@ cat > /var/ossec/etc/shared/default/agent.conf <<'EOF'
 EOF
 
 systemctl restart wazuh-manager
+
+touch /var/lib/wazuh-bootstrap-complete

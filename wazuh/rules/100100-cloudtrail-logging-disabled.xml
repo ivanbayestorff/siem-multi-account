@@ -1,0 +1,13 @@
+<group name="custom_detections,">
+
+  <rule id="100100" level="12">
+    <if_sid>80200,80202,80203,80250</if_sid>
+    <field name="aws.eventSource">^cloudtrail.amazonaws.com$</field>
+    <field name="aws.eventName">^StopLogging$|^DeleteTrail$</field>
+    <description>AWS CloudTrail: $(aws.eventName) called on a trail by $(aws.userIdentity.arn)</description>
+    <mitre>
+      <id>T1562.008</id>
+    </mitre>
+  </rule>
+
+</group>
