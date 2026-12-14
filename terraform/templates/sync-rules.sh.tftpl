@@ -1,0 +1,5 @@
+set -eu
+until [ -f /var/lib/wazuh-bootstrap-complete ]; do sleep 30; done
+RULES_BUCKET='${bucket}' RULES_HASH='${rules_hash}' AWS_REGION='${region}' /var/ossec/framework/python/bin/python3 - <<'PY'
+${script}
+PY

@@ -1,0 +1,14 @@
+<group name="custom_detections,">
+
+  <rule id="100103" level="12">
+    <if_sid>80200,80202,80203,80250</if_sid>
+    <field name="aws.eventSource">^ec2.amazonaws.com$</field>
+    <field name="aws.eventName">^ModifySnapshotAttribute$</field>
+    <field name="aws.requestParameters.createVolumePermission.add.items">userId|group</field>
+    <description>AWS EC2: snapshot $(aws.requestParameters.snapshotId) shared with another account or made public by $(aws.userIdentity.arn)</description>
+    <mitre>
+      <id>T1537</id>
+    </mitre>
+  </rule>
+
+</group>

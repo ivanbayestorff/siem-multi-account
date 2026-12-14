@@ -1,0 +1,14 @@
+<group name="custom_detections,">
+
+  <rule id="100102" level="12">
+    <if_sid>80200,80202,80203,80250</if_sid>
+    <field name="aws.eventSource">^iam.amazonaws.com$</field>
+    <field name="aws.eventName">^AttachUserPolicy$|^AttachRolePolicy$|^AttachGroupPolicy$</field>
+    <field name="aws.requestParameters.policyArn">^arn:aws:iam::aws:policy/AdministratorAccess$</field>
+    <description>AWS IAM: AdministratorAccess attached through $(aws.eventName) by $(aws.userIdentity.arn)</description>
+    <mitre>
+      <id>T1098.003</id>
+    </mitre>
+  </rule>
+
+</group>

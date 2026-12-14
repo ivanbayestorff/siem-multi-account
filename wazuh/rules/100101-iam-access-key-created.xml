@@ -1,0 +1,13 @@
+<group name="custom_detections,">
+
+  <rule id="100101" level="10">
+    <if_sid>80200,80202,80203,80250</if_sid>
+    <field name="aws.eventSource">^iam.amazonaws.com$</field>
+    <field name="aws.eventName">^CreateAccessKey$</field>
+    <description>AWS IAM: access key creation for user $(aws.requestParameters.userName) by $(aws.userIdentity.arn)</description>
+    <mitre>
+      <id>T1098.001</id>
+    </mitre>
+  </rule>
+
+</group>

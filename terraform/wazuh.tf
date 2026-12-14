@@ -45,6 +45,7 @@ resource "aws_iam_role_policy" "wazuh" {
     Version = "2012-10-17"
     Statement = [
       { Sid = "ReadCloudTrail", Effect = "Allow", Action = ["s3:GetObject", "s3:ListBucket"], Resource = [aws_s3_bucket.trail.arn, "${aws_s3_bucket.trail.arn}/*"] },
+      { Sid = "ReadDetectionRules", Effect = "Allow", Action = ["s3:GetObject", "s3:ListBucket"], Resource = [aws_s3_bucket.rules.arn, "${aws_s3_bucket.rules.arn}/*"] },
       { Sid = "PublishAlerts", Effect = "Allow", Action = "sns:Publish", Resource = aws_sns_topic.alerts.arn },
       { Sid = "StoreAdminPassword", Effect = "Allow", Action = "ssm:PutParameter", Resource = aws_ssm_parameter.admin_password.arn },
     ]
