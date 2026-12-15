@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.10"
+  required_version = ">= 1.11"
 
   required_providers {
     aws = {
@@ -8,7 +8,6 @@ terraform {
     }
   }
 
-  # The bucket comes from the pipeline: terraform init -backend-config="bucket=..."
   backend "s3" {
     key          = "wazuh-siem/terraform.tfstate"
     region       = "us-east-1"
@@ -24,7 +23,6 @@ locals {
   }
 }
 
-# Management account (credentials from the GitHub Actions OIDC role)
 provider "aws" {
   region = var.region
   default_tags {
@@ -32,7 +30,6 @@ provider "aws" {
   }
 }
 
-# Member accounts, reached through the role Organizations creates in each account
 provider "aws" {
   alias  = "development"
   region = var.region

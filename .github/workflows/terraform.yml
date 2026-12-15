@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["terraform/**", "wazuh/**", ".github/workflows/terraform.yml"]
+    paths: ["terraform/**", "detections/**", ".github/workflows/terraform.yml"]
   workflow_dispatch:
     inputs:
       confirm:

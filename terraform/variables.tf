@@ -20,13 +20,13 @@ variable "alert_email" {
 }
 
 variable "az_id" {
-  description = "Same physical AZ in every account, so peering traffic stays inside one AZ"
+  description = "Same physical AZ in every account"
   type        = string
   default     = "use1-az1"
 }
 
 variable "wazuh_version" {
-  description = "Agent version; the server installs the latest patch of the same minor"
+  description = "Agent version"
   type        = string
   default     = "4.14.10"
 }
