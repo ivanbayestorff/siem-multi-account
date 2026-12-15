@@ -1,18 +1,4 @@
-variable "name" {
-  type = string
-}
-
-variable "cidr" {
-  type = string
-}
-
-variable "az_id" {
-  type = string
-}
-
-variable "region" {
-  type = string
-}
+data "aws_caller_identity" "current" {}
 
 resource "aws_vpc" "this" {
   cidr_block           = var.cidr
@@ -88,19 +74,33 @@ resource "aws_vpc_endpoint" "s3" {
   tags            = { Name = "${var.name}-s3" }
 }
 
-output "vpc_id" {
-  value = aws_vpc.this.id
+resource "aws_vpc_peering_connection" "hub" {
+  count         = var.hub == null ? 0 : 1
+  provider      = aws.hub
+  vpc_id        = var.hub.vpc_id
+  peer_vpc_id   = aws_vpc.this.id
+  peer_owner_id = data.aws_caller_identity.current.account_id
+  tags          = { Name = "${var.hub.name}-${var.name}" }
 }
 
-output "cidr" {
-  value = var.cidr
+resource "aws_vpc_peering_connection_accepter" "hub" {
+  count                     = var.hub == null ? 0 : 1
+  vpc_peering_connection_id = aws_vpc_peering_connection.hub[0].id
+  auto_accept               = true
+  tags                      = { Name = "${var.hub.name}-${var.name}" }
 }
 
-output "private_subnet_id" {
-  value      = aws_subnet.private.id
-  depends_on = [aws_route.private_nat, aws_route_table_association.private]
+resource "aws_route" "to_hub" {
+  count                     = var.hub == null ? 0 : 1
+  route_table_id            = aws_route_table.private.id
+  destination_cidr_block    = var.hub.cidr
+  vpc_peering_connection_id = aws_vpc_peering_connection_accepter.hub[0].id
 }
 
-output "private_route_table_id" {
-  value = aws_route_table.private.id
+resource "aws_route" "from_hub" {
+  count                     = var.hub == null ? 0 : 1
+  provider                  = aws.hub
+  route_table_id            = var.hub.private_route_table_id
+  destination_cidr_block    = var.cidr
+  vpc_peering_connection_id = aws_vpc_peering_connection_accepter.hub[0].id
 }

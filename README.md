@@ -32,7 +32,7 @@ flowchart LR
 - **Cloud telemetry:** an organization trail records management events from all accounts and regions in S3. Wazuh's AWS module reads it every minute with the instance role.
 - **Host telemetry:** each member account runs an EC2 workload with the Wazuh agent, reporting over VPC peering. File integrity monitoring watches SSH `authorized_keys` in real time.
 - **Detection:** custom rules mapped to MITRE ATT&CK. Their alerts are emailed through SNS; Wazuh's built-in rules stay in the dashboard.
-- **Detection as code:** each rule is a file in `wazuh/rules/`. Terraform uploads the files to S3, and an SSM State Manager association on the Wazuh server syncs them, validates the ruleset and hot-reloads it through the Wazuh API, without restarting the manager. A rule that fails validation is rolled back automatically.
+- **Detection as code:** each rule is a file in `detections/`. Terraform uploads the files to S3, and an SSM State Manager association on the Wazuh server syncs them, validates the ruleset and hot-reloads it through the Wazuh API, without restarting the manager. A rule that fails validation is rolled back automatically.
 - **Network:** every instance sits in a private subnet with no inbound access from the internet and no SSH keys. Outbound traffic leaves through a NAT gateway, S3 traffic through a gateway endpoint, and administration happens over SSM Session Manager.
 - **Delivery:** Terraform runs in GitHub Actions with OIDC, so no AWS keys are stored. Pull requests run `plan`; merges to `main` run `apply`.
 
@@ -40,11 +40,11 @@ flowchart LR
 
 | Rule | MITRE ATT&CK | Detection | Simulated with | Evidence |
 |---|---|---|---|---|
-| [100100](wazuh/rules/100100-cloudtrail-logging-disabled.xml) | T1562.008 Disable or Modify Cloud Logs | CloudTrail logging stopped or trail deleted | Stratus Red Team `aws.defense-evasion.cloudtrail-stop` | pending |
-| [100101](wazuh/rules/100101-iam-access-key-created.xml) | T1098.001 Additional Cloud Credentials | Access key created for an IAM user | Stratus Red Team `aws.persistence.iam-backdoor-user` | pending |
-| [100102](wazuh/rules/100102-iam-admin-policy-attached.xml) | T1098.003 Additional Cloud Roles | `AdministratorAccess` attached to a user, role or group | Stratus Red Team `aws.persistence.iam-create-admin-user` | pending |
-| [100103](wazuh/rules/100103-ebs-snapshot-shared.xml) | T1537 Transfer Data to Cloud Account | EBS snapshot shared with another account or made public | Stratus Red Team `aws.exfiltration.ec2-share-ebs-snapshot` | pending |
-| [100104](wazuh/rules/100104-ssh-authorized-keys-changed.xml) | T1098.004 SSH Authorized Keys | `authorized_keys` changed on a workload | Manual change through SSM | pending |
+| [100100](detections/100100-cloudtrail-logging-disabled.xml) | T1562.008 Disable or Modify Cloud Logs | CloudTrail logging stopped or trail deleted | Stratus Red Team `aws.defense-evasion.cloudtrail-stop` | pending |
+| [100101](detections/100101-iam-access-key-created.xml) | T1098.001 Additional Cloud Credentials | Access key created for an IAM user | Stratus Red Team `aws.persistence.iam-backdoor-user` | pending |
+| [100102](detections/100102-iam-admin-policy-attached.xml) | T1098.003 Additional Cloud Roles | `AdministratorAccess` attached to a user, role or group | Stratus Red Team `aws.persistence.iam-create-admin-user` | pending |
+| [100103](detections/100103-ebs-snapshot-shared.xml) | T1537 Transfer Data to Cloud Account | EBS snapshot shared with another account or made public | Stratus Red Team `aws.exfiltration.ec2-share-ebs-snapshot` | pending |
+| [100104](detections/100104-ssh-authorized-keys-changed.xml) | T1098.004 SSH Authorized Keys | `authorized_keys` changed on a workload | Manual change through SSM | pending |
 
 ## Design decisions
 
@@ -62,12 +62,15 @@ flowchart LR
 ## Repository layout
 
 ```
-terraform/            Root module, network and spoke modules, boot scripts
-wazuh/integrations/   SNS alert integration
-wazuh/rules/          Custom detection rules, one file per rule
-wazuh/scripts/        Rule sync run by SSM State Manager
-.github/workflows/    Plan, apply and destroy pipeline
-docs/screenshots/     Evidence
+detections/             Custom detection rules, one file per rule
+terraform/modules/
+  network/              VPC, NAT gateway and peering with the management VPC
+  cloudtrail/           Organization trail and log bucket
+  wazuh-server/         Wazuh server, boot script and SNS alert integration
+  wazuh-agent/          Monitored workload running the Wazuh agent
+  detection-rules/      Rules bucket and the sync run by SSM State Manager
+.github/workflows/      Plan, apply and destroy pipeline
+docs/screenshots/       Evidence
 ```
 
 ## Stack

@@ -1,3 +1,7 @@
+data "aws_caller_identity" "current" {}
+
+data "aws_organizations_organization" "current" {}
+
 locals {
   trail_name = "organization-trail"
   trail_arn  = "arn:aws:cloudtrail:${var.region}:${data.aws_caller_identity.current.account_id}:trail/${local.trail_name}"
