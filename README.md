@@ -1,78 +1,107 @@
-# Multi-Account AWS Threat Detection with Wazuh
+<h1 align="center">AWS Multi-Account Detection Engineering and Threat Detection with Wazuh</h1>
 
-A Wazuh SIEM, deployed with Terraform, that monitors an AWS Organization. It collects CloudTrail activity from every account and host telemetry from the workloads, runs custom detection rules mapped to MITRE ATT&CK, and validates them with attack simulations.
+<p align="center">
+  <img src="https://img.shields.io/badge/AWS-232F3E?style=for-the-badge" alt="AWS">
+  <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions">
+  <img src="https://img.shields.io/badge/MITRE_ATT%26CK-C63F1F?style=for-the-badge" alt="MITRE ATT&CK">
+  <img src="https://img.shields.io/badge/Stratus_Red_Team-632CA6?style=for-the-badge" alt="Stratus Red Team">
+  <img src="https://img.shields.io/badge/Terraform-844FBA?style=for-the-badge&logo=terraform&logoColor=white" alt="Terraform">
+  <img src="https://img.shields.io/badge/Wazuh-3595F9?style=for-the-badge" alt="Wazuh">
+</p>
+
+## Overview
+
+An attacker with a stolen AWS credential does not need malware. Creating an access key, turning off the audit logs or sharing a disk snapshot with another account are all normal API calls, and they are easy to miss when each account is checked separately. This project is a SIEM built with Wazuh that monitors several AWS accounts from one place. One account runs the Wazuh server and watches two others, development and production. The infrastructure is written in Terraform and deployed through GitHub Actions.
+
+Wazuh receives data from two sources. CloudTrail records the API activity of all accounts in one S3 bucket, which Wazuh reads every minute. On the EC2 instances of the monitored accounts, a Wazuh agent watches for changes to the SSH keys and reports to the server through VPC peering. When an event matches one of the five custom rules, the alert appears in the Wazuh dashboard and is sent by email.
+
+To prove that the rules work, each one was tested with a simulated attack: four with Stratus Red Team and one by hand via SSM.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  subgraph org[AWS Organization]
-    subgraph mgmt[Management account]
-      trail[CloudTrail<br/>organization trail] --> s3[(S3 log bucket)]
-      s3 -- every minute --> wazuh[Wazuh server<br/>private subnet]
-      wazuh -- custom rules --> sns[SNS] --> email[Email]
-      rules[(S3 rules bucket)] -- SSM State Manager --> wazuh
-    end
-    subgraph dev[Development account]
-      devvm[EC2 workload<br/>Wazuh agent]
-    end
-    subgraph prod[Production account]
-      prodvm[EC2 workload<br/>Wazuh agent]
-    end
-  end
-  dev -. API activity .-> trail
-  prod -. API activity .-> trail
-  devvm -- VPC peering --> wazuh
-  prodvm -- VPC peering --> wazuh
-  analyst[Analyst] -- SSM Session Manager --> wazuh
-```
+![Architecture](docs/diagram/architecture.svg)
 
-## How it works
+## Highlights
 
-- **Cloud telemetry:** an organization trail records management events from all accounts and regions in S3. Wazuh's AWS module reads it every minute with the instance role.
-- **Host telemetry:** each member account runs an EC2 workload with the Wazuh agent, reporting over VPC peering. File integrity monitoring watches SSH `authorized_keys` in real time.
-- **Detection:** custom rules mapped to MITRE ATT&CK. Their alerts are emailed through SNS; Wazuh's built-in rules stay in the dashboard.
-- **Detection as code:** each rule is a file in `detections/`. Terraform uploads the files to S3, and an SSM State Manager association on the Wazuh server syncs them, validates the ruleset and hot-reloads it through the Wazuh API, without restarting the manager. A rule that fails validation is rolled back automatically.
-- **Network:** every instance sits in a private subnet with no inbound access from the internet and no SSH keys. Outbound traffic leaves through a NAT gateway, S3 traffic through a gateway endpoint, and administration happens over SSM Session Manager.
-- **Delivery:** Terraform runs in GitHub Actions with OIDC, so no AWS keys are stored. Pull requests run `plan`; merges to `main` run `apply`.
+- **SIEM monitors the whole Organization:** API activity from every account and host activity from the monitored instances are ingested by the Wazuh server.
+- **Detections tested with attacks:** five custom rules, each mapped to a MITRE ATT&CK technique and triggered by a simulated attack (Stratus Red Team + SSM).
+- **Email alerts:** the analyst is notified by email, through Amazon SNS, as soon as a custom rule fires, with no need to watch the dashboard.
+- **Detection as code:** the rules live in [`detections/`](detections). After a merge, they are validated and loaded without restarting Wazuh, and a failed update restores the previous rules.
+- **No inbound access from the internet:** every instance runs in a private subnet, and access is only through SSM Session Manager.
+- **Automated deployment:** one pipeline run creates all resources across the three accounts.
 
 ## Detections
 
-| Rule | MITRE ATT&CK | Detection | Simulated with | Evidence |
+| Rule | Detects | MITRE ATT&CK | Tested with | Account |
 |---|---|---|---|---|
-| [100100](detections/100100-cloudtrail-logging-disabled.xml) | T1562.008 Disable or Modify Cloud Logs | CloudTrail logging stopped or trail deleted | Stratus Red Team `aws.defense-evasion.cloudtrail-stop` | pending |
-| [100101](detections/100101-iam-access-key-created.xml) | T1098.001 Additional Cloud Credentials | Access key created for an IAM user | Stratus Red Team `aws.persistence.iam-backdoor-user` | pending |
-| [100102](detections/100102-iam-admin-policy-attached.xml) | T1098.003 Additional Cloud Roles | `AdministratorAccess` attached to a user, role or group | Stratus Red Team `aws.persistence.iam-create-admin-user` | pending |
-| [100103](detections/100103-ebs-snapshot-shared.xml) | T1537 Transfer Data to Cloud Account | EBS snapshot shared with another account or made public | Stratus Red Team `aws.exfiltration.ec2-share-ebs-snapshot` | pending |
-| [100104](detections/100104-ssh-authorized-keys-changed.xml) | T1098.004 SSH Authorized Keys | `authorized_keys` changed on a workload | Manual change through SSM | pending |
+| [100100](detections/100100-cloudtrail-logging-disabled.xml) | CloudTrail stopped or deleted | [T1562.008](https://attack.mitre.org/versions/v18/techniques/T1562/008/)<br>Disable or Modify Cloud Logs | [`cloudtrail-stop`](https://stratus-red-team.cloud/attack-techniques/AWS/aws.defense-evasion.cloudtrail-stop/) | Development |
+| [100101](detections/100101-iam-access-key-created.xml) | IAM access key created | [T1098.001](https://attack.mitre.org/techniques/T1098/001/)<br>Additional Cloud Credentials | [`iam-backdoor-user`](https://stratus-red-team.cloud/attack-techniques/AWS/aws.persistence.iam-backdoor-user/) | Production |
+| [100102](detections/100102-iam-admin-policy-attached.xml) | `AdministratorAccess` attached | [T1098.003](https://attack.mitre.org/techniques/T1098/003/)<br>Additional Cloud Roles | [`iam-create-admin-user`](https://stratus-red-team.cloud/attack-techniques/AWS/aws.persistence.iam-create-admin-user/) | Development |
+| [100103](detections/100103-ebs-snapshot-shared.xml) | EBS snapshot shared externally | [T1537](https://attack.mitre.org/techniques/T1537/)<br>Transfer Data to Cloud Account | [`ec2-share-ebs-snapshot`](https://stratus-red-team.cloud/attack-techniques/AWS/aws.exfiltration.ec2-share-ebs-snapshot/) | Production |
+| [100104](detections/100104-ssh-authorized-keys-changed.xml) | SSH `authorized_keys` changed | [T1098.004](https://attack.mitre.org/techniques/T1098/004/)<br>SSH Authorized Keys | Manual change (SSM) | Development |
 
-## Design decisions
+## Evidence
 
-- **Wazuh in the management account.** This keeps the lab to three accounts. In production, Wazuh would run in a dedicated security account registered as delegated administrator.
-- **One NAT gateway per VPC, in a single AZ.** VPC peering is not transitive, so each VPC needs its own egress. Production would add one NAT gateway per AZ.
-- **Detection latency.** Polling every minute leaves CloudTrail's delivery to S3, about 5 minutes, as the floor. FIM alerts arrive in seconds.
-- **CloudTrail rules hang from four built-in rules.** Wazuh's base CloudTrail rule (80202) only accepts event names from a fixed list, which leaves out `DeleteTrail`, and failed calls branch into the error rules (80203, 80250). Each custom rule is a child of all of them and of the AWS root rule (80200), so it fires for listed and unlisted events, and for successful and denied calls alike.
-- **Snapshot sharing is matched on the event text.** Wazuh's AWS module turns single-element lists into objects before analysis, so the field that carries the shared account changes name with the number of accounts. Rule 100103 matches `"add": {"items"` in the event instead, which covers one account, several accounts and public sharing. Found when the first live simulation did not fire.
-- **Rules reach the server through SSM, not the boot script.** A rule change is live about a minute after the merge, without rebuilding the server. The association targets the server's tag, so a rebuilt server receives the rules as soon as Wazuh finishes installing.
-- **Pipeline role with AdministratorAccess.** The pipeline creates IAM, network, compute and organization-level resources across three accounts. The OIDC trust limits the role to this repository's `main` branch and pull requests.
-- **Agent enrollment without a password.** Only the monitored VPCs can reach ports 1514 and 1515.
-- **No account identifiers in the repository or in the public logs.** They come from GitHub secrets, are marked sensitive in Terraform and are masked in the workflow.
-- **Cost.** About US$ 5 for a 12-hour run: one t3.xlarge server, two t3.small workloads and three NAT gateways.
+![Wazuh dashboard with seven alerts from the custom rules, covering the five MITRE ATT&CK techniques](docs/screenshots/alerts-overview.png)
 
-## Repository layout
+<div><b>1. Deployment:</b> the pipeline runs <code>terraform apply</code> and creates the 74 resources.</div>
+<details>
+<summary>Show screenshot</summary>
 
-```
-detections/             Custom detection rules, one file per rule
-terraform/modules/
-  network/              VPC, NAT gateway and peering with the management VPC
-  cloudtrail/           Organization trail and log bucket
-  wazuh-server/         Wazuh server, boot script and SNS alert integration
-  wazuh-agent/          Monitored workload running the Wazuh agent
-  detection-rules/      Rules bucket and the sync run by SSM State Manager
-.github/workflows/      Plan, apply and destroy pipeline
-docs/screenshots/       Evidence
-```
+![GitHub Actions log of terraform apply: 74 added, 0 changed, 0 destroyed](docs/screenshots/01-terraform-apply.png)
 
-## Stack
+</details>
+<br>
 
-AWS Organizations, CloudTrail, EC2, VPC, SNS, Systems Manager · Wazuh 4.14 · Terraform · GitHub Actions · Stratus Red Team
+<div><b>2. Agents:</b> the development and production instances are connected to the Wazuh server.</div>
+<details>
+<summary>Show screenshot</summary>
+
+![Wazuh agents page with the development and production agents active](docs/screenshots/02-wazuh-agents.png)
+
+</details>
+<br>
+
+<div><b>3. Custom rules:</b> the five rules are loaded in Wazuh.</div>
+<details>
+<summary>Show screenshot</summary>
+
+![Wazuh rules page with custom rules 100100 to 100104](docs/screenshots/03-custom-rules.png)
+
+</details>
+<br>
+
+<div><b>4. MITRE ATT&CK:</b> Wazuh groups the seven alerts by tactic and technique.</div>
+<details>
+<summary>Show screenshot</summary>
+
+![Wazuh MITRE ATT&CK framework page: four persistence, two defense evasion and one exfiltration alert, in five techniques](docs/screenshots/04-mitre-framework.png)
+
+</details>
+<br>
+
+<div><b>5. Attack:</b> Stratus Red Team attack simulation stops a CloudTrail trail.</div>
+<details>
+<summary>Show screenshot</summary>
+
+![Terminal with Stratus Red Team running aws.defense-evasion.cloudtrail-stop](docs/screenshots/05-stratus-cloudtrail-stop.png)
+
+</details>
+<br>
+
+<div><b>6. Alert:</b> "100100-cloudtrail-logging-disabled" shows the security analyst details about the event.</div>
+<details>
+<summary>Show screenshot</summary>
+
+![Details of the rule 100100 alert: StopLogging, level 12, technique T1562.008](docs/screenshots/06-alert-cloudtrail-stop.png)
+
+</details>
+<br>
+
+<div><b>7. Email:</b> each alert is also sent by email, with the technique in the subject.</div>
+<details>
+<summary>Show screenshot</summary>
+
+![Inbox with seven alert emails sent by Amazon SNS, with the StopLogging subject underlined](docs/screenshots/07-email-alerts.png)
+
+</details>
